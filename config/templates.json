@@ -1,0 +1,121 @@
+{
+  "templates": [
+    {
+      "template_id": "analyst_revision_acceleration_v1",
+      "template_version": "1.0",
+      "pattern_id": "PM-08",
+      "category": "analyst",
+      "stage": "first_order",
+      "field_slots": {
+        "revision_field": {
+          "dataset": "analyst4",
+          "semantic_family": [
+            "analyst_revision",
+            "eps_revision"
+          ]
+        }
+      },
+      "param_slots": {
+        "operator": {
+          "values": [
+            "ts_delta",
+            "ts_rank",
+            "ts_zscore"
+          ]
+        },
+        "window": {
+          "values": [
+            3,
+            5,
+            10,
+            20
+          ]
+        }
+      },
+      "structural_slots": {
+        "wrapper": {
+          "values": [
+            "none",
+            "group_rank",
+            "group_neutralize"
+          ]
+        },
+        "group": {
+          "values": [
+            "industry",
+            "subindustry"
+          ]
+        }
+      },
+      "default_profile": "default",
+      "settings_profiles": {
+        "default": {
+          "region": "USA",
+          "universe": "TOP3000",
+          "delay": 1,
+          "decay": 4,
+          "neutralization": "SUBINDUSTRY",
+          "truncation": 0.08
+        }
+      }
+    },
+    {
+      "template_id": "news_relevance_novelty_momentum_v1",
+      "template_version": "1.0",
+      "pattern_id": "PM-09",
+      "category": "news",
+      "stage": "first_order",
+      "field_slots": {
+        "news_field": {
+          "dataset": "news18",
+          "semantic_family": [
+            "news_relevance",
+            "news_novelty",
+            "news_sentiment"
+          ]
+        }
+      },
+      "param_slots": {
+        "operator": {
+          "values": [
+            "ts_rank",
+            "ts_mean",
+            "ts_zscore"
+          ]
+        },
+        "window": {
+          "values": [
+            5,
+            10,
+            22
+          ]
+        }
+      },
+      "structural_slots": {
+        "wrapper": {
+          "values": [
+            "none",
+            "group_rank"
+          ]
+        },
+        "group": {
+          "values": [
+            "industry",
+            "sector"
+          ]
+        }
+      },
+      "default_profile": "default",
+      "settings_profiles": {
+        "default": {
+          "region": "USA",
+          "universe": "TOP3000",
+          "delay": 1,
+          "decay": 8,
+          "neutralization": "MARKET",
+          "truncation": 0.05
+        }
+      }
+    }
+  ]
+}

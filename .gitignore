@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.venv_linux/
+.python-version
+
+# Node
+node_modules/
+.next/
+npm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data
+data/*.db
+data/*.sqlite
+*.db-journal
+*.db-wal
+
+# Reports
+reports/*.html
+reports/*.json
+reports/*.csv
+
+# Temp
+.pycache_tmp/
+.env
+.env.*
+*.log

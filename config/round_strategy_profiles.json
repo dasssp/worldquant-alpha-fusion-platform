@@ -1,0 +1,151 @@
+{
+  "2": {
+    "default": "factory_group_full",
+    "profiles": {
+      "factory_group_full": {
+        "label": "工厂二阶全量分组",
+        "desc": "group_neutralize/group_rank/group_zscore × 行业/市值/波动率/流动性分组",
+        "group_ops": ["group_neutralize", "group_rank", "group_zscore"],
+        "groups": [
+          "sector",
+          "industry",
+          "subindustry",
+          "bucket(rank(cap), range='0.1, 1, 0.1')",
+          "bucket(rank(assets), range='0.1, 1, 0.1')",
+          "bucket(group_rank(cap, sector), range='0.1, 1, 0.1')",
+          "bucket(group_rank(assets, sector), range='0.1, 1, 0.1')",
+          "bucket(rank(ts_std_dev(returns,20)), range='0.1, 1, 0.1')",
+          "bucket(rank(close*volume), range='0.1, 1, 0.1')"
+        ],
+        "max_groups": 8
+      },
+      "factory_group_core": {
+        "label": "工厂二阶核心分组",
+        "desc": "group_* × sector/industry/subindustry",
+        "group_ops": ["group_neutralize", "group_rank", "group_zscore"],
+        "groups": ["sector", "industry", "subindustry"],
+        "max_groups": 3
+      },
+      "factory_group_cap_focus": {
+        "label": "工厂二阶市值/资产焦点",
+        "desc": "group_* × 市值/资产/行业市值分组",
+        "group_ops": ["group_neutralize", "group_rank", "group_zscore"],
+        "groups": [
+          "bucket(rank(cap), range='0.1, 1, 0.1')",
+          "bucket(rank(assets), range='0.1, 1, 0.1')",
+          "bucket(group_rank(cap, sector), range='0.1, 1, 0.1')",
+          "bucket(group_rank(assets, sector), range='0.1, 1, 0.1')"
+        ],
+        "max_groups": 4
+      },
+      "factory_group_liquidity_focus": {
+        "label": "工厂二阶波动/流动性焦点",
+        "desc": "group_* × 波动率/流动性分组",
+        "group_ops": ["group_neutralize", "group_rank", "group_zscore"],
+        "groups": [
+          "bucket(rank(ts_std_dev(returns,20)), range='0.1, 1, 0.1')",
+          "bucket(rank(close*volume), range='0.1, 1, 0.1')",
+          "sector",
+          "industry"
+        ],
+        "max_groups": 4
+      }
+    }
+  },
+  "3": {
+    "default": "factory_trade_when_core",
+    "profiles": {
+      "factory_trade_when_core": {
+        "label": "工厂三阶择时核心",
+        "desc": "trade_when 核心入场/出场组合",
+        "open_events": [
+          "ts_mean(volume,10)>ts_mean(volume,60)",
+          "ts_corr(close, volume, 5) > 0",
+          "ts_corr(close, volume, 5) > 0.3",
+          "ts_corr(close, volume, 20) > 0",
+          "ts_arg_max(close, 5) == 0",
+          "ts_arg_max(close, 20) == 0"
+        ],
+        "exit_events": ["abs(returns) > 0.1", "abs(returns) > 0.05", "-1"],
+        "max_open": 6,
+        "max_exit": 2
+      },
+      "factory_trade_when_extended": {
+        "label": "工厂三阶择时扩展",
+        "desc": "更多入场事件组合，探索更广",
+        "open_events": [
+          "ts_arg_max(volume, 5) == 0",
+          "ts_corr(close, volume, 20) < 0",
+          "ts_corr(close, volume, 5) < 0",
+          "ts_mean(volume,10)>ts_mean(volume,60)",
+          "group_rank(ts_std_dev(returns,60), sector) > 0.7",
+          "ts_zscore(returns,60) > 2",
+          "ts_arg_max(close, 20) == 0",
+          "ts_corr(close, volume, 20) > 0.3",
+          "ts_corr(close, volume, 20) > 0.5",
+          "ts_std_dev(returns, 5) > ts_std_dev(returns, 20)",
+          "ts_arg_min(volume, 5) > 3"
+        ],
+        "exit_events": ["abs(returns) > 0.1", "abs(returns) > 0.05", "-1"],
+        "max_open": 10,
+        "max_exit": 2
+      },
+      "factory_trade_when_reversal": {
+        "label": "工厂三阶反转择时",
+        "desc": "偏反转/极值回归方向的 trade_when 组合",
+        "open_events": [
+          "ts_corr(close, volume, 5) < 0",
+          "ts_corr(close, volume, 20) < 0",
+          "ts_arg_max(volume, 5) == 0",
+          "ts_arg_min(volume, 5) > 3",
+          "ts_std_dev(returns, 5) > ts_std_dev(returns, 20)",
+          "ts_zscore(returns,60) > 2"
+        ],
+        "exit_events": ["abs(returns) > 0.1", "-1"],
+        "max_open": 6,
+        "max_exit": 2
+      }
+    }
+  },
+  "4": {
+    "default": "factory_tune_basic",
+    "profiles": {
+      "factory_tune_basic": {
+        "label": "工厂四阶基础微调",
+        "desc": "decay 增强 + winsorize + 中性化候选",
+        "decay_add": 2,
+        "truncation_delta": -0.01,
+        "neutralizations": ["SUBINDUSTRY", "SECTOR", "MARKET"],
+        "wrappers": ["winsorize({expr}, std=4)", "{expr}"],
+        "max_neutralizations": 2
+      },
+      "factory_tune_strict": {
+        "label": "工厂四阶严格微调",
+        "desc": "更强收敛，强调稳健提交",
+        "decay_add": 3,
+        "truncation_delta": -0.02,
+        "neutralizations": ["SUBINDUSTRY", "SECTOR"],
+        "wrappers": ["winsorize(ts_decay_linear({expr}, 5), std=4)", "ts_decay_linear({expr}, 5)"],
+        "max_neutralizations": 2
+      },
+      "factory_tune_growth": {
+        "label": "工厂四阶成长微调",
+        "desc": "更强调持续性和更长持有周期",
+        "decay_add": 4,
+        "truncation_delta": -0.01,
+        "neutralizations": ["SECTOR", "MARKET"],
+        "wrappers": ["ts_decay_linear({expr}, 10)", "winsorize(ts_decay_linear({expr}, 10), std=4)", "{expr}"],
+        "max_neutralizations": 2
+      },
+      "factory_tune_defensive": {
+        "label": "工厂四阶防守微调",
+        "desc": "更稳健、更保守的提交方向",
+        "decay_add": 1,
+        "truncation_delta": -0.02,
+        "neutralizations": ["SUBINDUSTRY", "SECTOR", "MARKET"],
+        "wrappers": ["winsorize({expr}, std=3)", "winsorize(ts_decay_linear({expr}, 5), std=4)"],
+        "max_neutralizations": 3
+      }
+    }
+  }
+}
