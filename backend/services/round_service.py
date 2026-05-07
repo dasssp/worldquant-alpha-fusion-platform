@@ -76,7 +76,7 @@ class RoundService:
         allowed_operators: List[str] | None = None,
         allowed_windows: List[int] | None = None,
     ) -> Dict[str, Any]:
-        rows = self.candidates.list_generated_round1(batch_id=batch_id, limit=scan_limit)
+        rows = self.candidates.list_queued_round1(batch_id=batch_id, limit=scan_limit)
         keep_ids: List[int] = []
         drop_ids: List[int] = []
         allowed_ops = set((allowed_operators or []))
@@ -122,12 +122,12 @@ class RoundService:
     def stage1_prune_candidates(self, batch_id: str = "", keep_per_field: int = 5, scan_limit: int = 2000) -> Dict[str, Any]:
         round_stats = self.candidates.generated_round_counts(batch_id=batch_id)
         # Primary: scan stage1_prefiltered (candidates that passed prefilter).
-        # Fallback: scan generated round1 (for batches that skip prefilter).
+        # Fallback: scan queued round1 (for batches that skip prefilter).
         rows = self.candidates.list_stage1_prefiltered(batch_id=batch_id, limit=scan_limit)
         scanned_source = "stage1_prefiltered"
         if not rows:
-            rows = self.candidates.list_generated_round1(batch_id=batch_id, limit=scan_limit)
-            scanned_source = "generated_round1"
+            rows = self.candidates.list_queued_round1(batch_id=batch_id, limit=scan_limit)
+            scanned_source = "queued_round1"
         if batch_id and not rows:
             rows = self.candidates.list_generated_by_batch_any_round(batch_id=batch_id, limit=scan_limit)
             scanned_source = "generated_any_round"
@@ -588,16 +588,15 @@ class RoundService:
             return {"promoted": 0, "from_round": round_no, "to_round": round_no + 1}
         rows = self.candidates.list_by_round_and_ids(round_no, picked)
         if not rows:
-            return {"promoted": 0, "from_round": round_no, "to_round": round_no + 1}
-        next_round = round_no + 1
+            return {"promoted": 0, "from_round": round_no, "to_round": round_no}
+        next_round = round_no
         next_rows: List[Dict[str, Any]] = []
         profile_id, profile, profile_label = self._strategy_profile(round_no, strategy_options)
         for r in rows:
             cid = int(r["candidate_id"])
+            source_round = int(r["round_no"])
             settings = json.loads(r["settings_json"])
-            if round_no == 1:
-                settings["decay"] = max(2, int(settings.get("decay", 6)))
-            elif round_no == 2:
+            if round_no == 2:
                 settings["decay"] = min(20, int(settings.get("decay", 6)) + int(profile.get("decay_add", 1)))
             elif round_no == 3:
                 settings["decay"] = min(25, int(settings.get("decay", 6)) + int(profile.get("decay_add", 2)))
@@ -605,6 +604,8 @@ class RoundService:
                 neuts = profile.get("neutralizations") or []
                 if neuts:
                     settings["neutralization"] = str(neuts[0])
+            elif round_no == 1:
+                settings["decay"] = max(2, int(settings.get("decay", 6)))
 
             variants = self._round_adjust_variants(r["expression"], round_no, strategy_options=strategy_options)
             for variant in variants:
@@ -621,7 +622,7 @@ class RoundService:
                         "source_ref": f"{r['source_ref']}|{variant['tag']}",
                         "batch_id": r["batch_id"],
                         "round_no": next_round,
-                        "promoted_from_round": round_no,
+                        "promoted_from_round": source_round,
                         "strategy_profile_id": profile_id,
                         "strategy_profile_label": profile_label,
                         "field_slots": json.loads(r["field_slots_json"]),

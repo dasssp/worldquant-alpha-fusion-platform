@@ -115,9 +115,10 @@ def preview_round_filter(
     if round_no < 1 or round_no > 4:
         raise invalid_request("INVALID_ROUND", "round_no must be between 1 and 4", {"round_no": round_no})
     _ensure_batch_exists(ctx, request.batch_id)
+    effective_round = round_no - 1 if round_no > 1 else round_no
     try:
         return ctx.pipeline.preview_round_filter(
-            round_no=round_no,
+            round_no=effective_round,
             sharpe_min=request.sharpe_min,
             fitness_min=request.fitness_min,
             turnover_max=request.turnover_max,
@@ -143,9 +144,10 @@ def legacy_round_filter(
     if round_no < 1 or round_no > 4:
         raise invalid_request("INVALID_ROUND", "round_no must be between 1 and 4", {"round_no": round_no})
     _ensure_batch_exists(ctx, request.batch_id)
+    effective_round = round_no - 1 if round_no > 1 else round_no
     try:
         return ctx.pipeline.filter_round_results(
-            round_no=round_no,
+            round_no=effective_round,
             sharpe_min=request.sharpe_min,
             fitness_min=request.fitness_min,
             turnover_max=request.turnover_max,

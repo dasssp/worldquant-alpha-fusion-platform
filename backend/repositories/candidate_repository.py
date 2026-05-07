@@ -148,6 +148,31 @@ class CandidateRepository:
                 (statuses.GENERATED, batch_id, limit),
             ).fetchall()
 
+    def list_queued_round1(self, batch_id: str = "", limit: int = 2000) -> List[sqlite3.Row]:
+        """Return queued candidates at round_no=1 for Stage1 prefilter scanning."""
+        with self.db.connect() as conn:
+            if batch_id:
+                return conn.execute(
+                    """
+                    SELECT *
+                    FROM alpha_candidates
+                    WHERE status = ? AND round_no = 1 AND batch_id = ?
+                    ORDER BY candidate_id DESC
+                    LIMIT ?
+                    """,
+                    (statuses.QUEUED, batch_id, limit),
+                ).fetchall()
+            return conn.execute(
+                """
+                SELECT *
+                FROM alpha_candidates
+                WHERE status = ? AND round_no = 1
+                ORDER BY candidate_id DESC
+                LIMIT ?
+                """,
+                (statuses.QUEUED, limit),
+            ).fetchall()
+
     def list_stage1_prefiltered(self, batch_id: str = "", limit: int = 2000) -> List[sqlite3.Row]:
         """Return candidates that passed stage1 prefilter, ready for pruning."""
         with self.db.connect() as conn:
@@ -223,10 +248,10 @@ class CandidateRepository:
                 f"""
                 SELECT *
                 FROM alpha_candidates
-                WHERE round_no = ? AND candidate_id IN ({placeholders})
+                WHERE candidate_id IN ({placeholders})
                 ORDER BY candidate_id
                 """,
-                [round_no] + ids,
+                ids,
             ).fetchall()
 
     def live_failures(self, limit: int = 50) -> List[sqlite3.Row]:
