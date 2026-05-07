@@ -65,11 +65,12 @@ class BacktestService:
     def run_backtest_batch(self, limit: int = 50, dry_run: bool = True) -> Dict[str, Any]:
         rows = self.candidates.fetch_by_status(statuses.QUEUED, limit=limit)
         if not rows:
-            return {"processed": 0}
+            result = {"processed": 0}
+            self.jobs.insert_round_run_log(0, "batch_backtest", {"limit": limit, "dry_run": dry_run}, result)
+            return result
 
         processed = 0
-        passed_ids: List[int] = []
-        repair_ids: List[int] = []
+        failed = 0
         errors: List[Dict[str, Any]] = []
         for row in rows:
             cid = int(row["candidate_id"])
@@ -78,28 +79,19 @@ class BacktestService:
             try:
                 result = self.brain_client.submit_simulation(expression, settings, dry_run=dry_run)
                 self.results.upsert_backtest_result(cid, result, status=statuses.COMPLETED, dry_run=dry_run)
+                self.candidates.update_status([cid], statuses.ROUND_DONE)
                 processed += 1
-                sharpe = float(result.get("sharpe", 0))
-                fitness = float(result.get("fitness", 0))
-                turnover = float(result.get("turnover", 0))
-                if sharpe >= 1.25 and fitness >= 1.0 and turnover <= 0.7:
-                    passed_ids.append(cid)
-                else:
-                    repair_ids.append(cid)
             except Exception as e:
                 errors.append({"candidate_id": cid, "error": str(e)})
                 self.candidates.update_status([cid], statuses.FAILED, reason=f"backtest_error:{str(e)[:120]}")
-
-        if passed_ids:
-            self.candidates.update_status(passed_ids, statuses.CHECK_READY)
-        if repair_ids:
-            self.candidates.update_status(repair_ids, statuses.REPAIR_NEEDED)
-        return {
+                failed += 1
+        result = {
             "processed": processed,
-            "check_ready": len(passed_ids),
-            "repair_needed": len(repair_ids),
+            "failed": failed,
             "errors": errors,
         }
+        self.jobs.insert_round_run_log(0, "batch_backtest", {"limit": limit, "dry_run": dry_run}, result)
+        return result
 
     def run_round_backtest(self, round_no: int, limit: int = 80, dry_run: bool = True) -> Dict[str, Any]:
         rows = self.candidates.fetch_by_round_status(round_no=round_no, status=statuses.QUEUED, limit=limit)

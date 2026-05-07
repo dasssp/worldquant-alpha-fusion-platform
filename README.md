@@ -6,12 +6,11 @@
 
 ```bash
 # 终端 1 — 后端
-cd /Users/zghangyu/Desktop/zy/alpha-fusion-platform
-source .venv/bin/activate
+cd ./zy/alpha-fusion-platform
 uvicorn backend.api.main:app --reload --port 8001
 
 # 终端 2 — 前端
-cd /Users/zghangyu/Desktop/zy/alpha-fusion-platform/frontend
+cd ./alpha-fusion-platform/frontend
 npm run dev
 ```
 

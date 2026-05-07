@@ -211,6 +211,37 @@ def brain_ready() -> bool:
         return False
 
 
+def show_backtest_feedback(out: dict, label: str = "回测") -> None:
+    """Display interactive feedback after a backtest operation."""
+    processed = out.get("processed", 0)
+    failed = out.get("failed", 0)
+    errors = out.get("errors", [])
+    total = processed + failed
+
+    if total == 0:
+        st.warning(f"{label}：没有待处理的候选因子。")
+        return
+
+    col1, col2 = st.columns(2)
+    col1.metric("回测成功", processed)
+    col2.metric("回测失败", failed, delta=f"-{failed}" if failed else "0", delta_color="inverse")
+
+    if errors:
+        with st.expander(f"错误详情（{len(errors)} 条）", expanded=False):
+            for err in errors[:20]:
+                st.text(f"候选ID {err.get('candidate_id', '?')}: {err.get('error', str(err))[:200]}")
+
+    with st.expander("轮次运行日志（最新）", expanded=False):
+        logs = [dict(r) for r in db.list_round_run_logs(limit=10)]
+        if logs:
+            ldf = pd.DataFrame(logs)
+            ldf["时间"] = ldf["created_at"].astype(str)
+            show_cols = ["run_id", "round_no", "action", "时间"]
+            st.dataframe(ldf[show_cols], width="stretch", hide_index=True, height=200)
+        else:
+            st.info("暂无轮次日志。")
+
+
 dashboard_overview = read_data(
     "Dashboard",
     api_client.get_dashboard_overview,
@@ -554,16 +585,17 @@ with tab_generate:
             if not st.session_state.dry_run and not brain_ready():
                 st.error("真实模式需要先完成 BRAIN 登录。")
             else:
-                out = run_action(
-                    "阶段1回测",
-                    lambda: api_client.stage1_backtest(stage1_batch, int(run_limit), bool(st.session_state.dry_run)),
-                    lambda: pipeline.stage1_run_backtest(
-                        batch_id=stage1_batch,
-                        limit=int(run_limit),
-                        dry_run=st.session_state.dry_run,
-                    ),
-                )
-                st.json(out)
+                with st.spinner("正在提交阶段1回测并等待 BRAIN 模拟结果..."):
+                    out = run_action(
+                        "阶段1回测",
+                        lambda: api_client.stage1_backtest(stage1_batch, int(run_limit), bool(st.session_state.dry_run)),
+                        lambda: pipeline.stage1_run_backtest(
+                            batch_id=stage1_batch,
+                            limit=int(run_limit),
+                            dry_run=st.session_state.dry_run,
+                        ),
+                    )
+                show_backtest_feedback(out, label="阶段1回测")
 
     st.markdown("**阶段1状态看板（当前批次）**")
     sdict = candidate_repo.status_counts_for_batch_round(stage1_batch, round_no=1)
@@ -681,12 +713,13 @@ with tab_queue:
             if not st.session_state.dry_run and not brain_ready():
                 st.error("真实模式需要先完成 BRAIN 登录。")
             else:
-                out = run_action(
-                    "执行回测批次",
-                    lambda: api_client.run_backtest_batch(limit=int(run_limit), dry_run=bool(st.session_state.dry_run)),
-                    lambda: pipeline.run_backtest_batch(limit=int(run_limit), dry_run=st.session_state.dry_run),
-                )
-                st.json(out)
+                with st.spinner("正在执行回测批次并等待 BRAIN 模拟结果..."):
+                    out = run_action(
+                        "执行回测批次",
+                        lambda: api_client.run_backtest_batch(limit=int(run_limit), dry_run=bool(st.session_state.dry_run)),
+                        lambda: pipeline.run_backtest_batch(limit=int(run_limit), dry_run=st.session_state.dry_run),
+                    )
+                show_backtest_feedback(out, label="批次回测")
 
     st.caption("建议先用模拟模式跑通模板和校验流程，再切换真实模式。")
 
@@ -781,16 +814,17 @@ with tab_rounds:
                     if not st.session_state.dry_run and not brain_ready():
                         st.error("真实模式需要先完成 BRAIN 登录。")
                     else:
-                        out = run_action(
-                            "阶段1回测",
-                            lambda: api_client.stage1_backtest(stage_batch, int(run_limit), bool(st.session_state.dry_run)),
-                            lambda: pipeline.stage1_run_backtest(
-                                batch_id=stage_batch,
-                                limit=int(run_limit),
-                                dry_run=st.session_state.dry_run,
-                            ),
-                        )
-                        st.json(out)
+                        with st.spinner("正在提交阶段1回测并等待 BRAIN 模拟结果..."):
+                            out = run_action(
+                                "阶段1回测",
+                                lambda: api_client.stage1_backtest(stage_batch, int(run_limit), bool(st.session_state.dry_run)),
+                                lambda: pipeline.stage1_run_backtest(
+                                    batch_id=stage_batch,
+                                    limit=int(run_limit),
+                                    dry_run=st.session_state.dry_run,
+                                ),
+                            )
+                        show_backtest_feedback(out, label="阶段1回测")
         else:
             # 按页面操作习惯：先展示筛选区，再展示入队/回测执行区
             st.caption(f"操作顺序：{stage_no}.1 生成筛选列表 -> {stage_no}.2 勾选晋级 -> {stage_no}.3 入队 -> {stage_no}.4 回测")
@@ -1060,16 +1094,17 @@ with tab_rounds:
                     if not st.session_state.dry_run and not brain_ready():
                         st.error("真实模式需要先完成 BRAIN 登录。")
                     else:
-                        out = run_action(
-                            f"{stage_no}阶段回测",
-                            lambda: api_client.run_round_backtest(stage_no, int(run_limit), bool(st.session_state.dry_run)),
-                            lambda: pipeline.run_round_backtest(
-                                round_no=stage_no,
-                                limit=int(run_limit),
-                                dry_run=st.session_state.dry_run,
-                            ),
-                        )
-                        st.json(out)
+                        with st.spinner(f"正在提交第{stage_no}阶段回测并等待 BRAIN 模拟结果..."):
+                            out = run_action(
+                                f"{stage_no}阶段回测",
+                                lambda: api_client.run_round_backtest(stage_no, int(run_limit), bool(st.session_state.dry_run)),
+                                lambda: pipeline.run_round_backtest(
+                                    round_no=stage_no,
+                                    limit=int(run_limit),
+                                    dry_run=st.session_state.dry_run,
+                                ),
+                            )
+                        show_backtest_feedback(out, label=f"第{stage_no}阶段回测")
 
     for stage in [2, 3, 4]:
         render_stage(stage)

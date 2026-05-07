@@ -76,7 +76,7 @@ class RoundService:
         allowed_operators: List[str] | None = None,
         allowed_windows: List[int] | None = None,
     ) -> Dict[str, Any]:
-        rows = self.candidates.list_queued_round1(batch_id=batch_id, limit=scan_limit)
+        rows = self.candidates.list_generated_round1(batch_id=batch_id, limit=scan_limit)
         keep_ids: List[int] = []
         drop_ids: List[int] = []
         allowed_ops = set((allowed_operators or []))
@@ -167,7 +167,9 @@ class RoundService:
     def stage1_run_backtest(self, batch_id: str = "", limit: int = 300, dry_run: bool = True) -> Dict[str, Any]:
         rows = self.candidates.list_stage1_ready(batch_id=batch_id, limit=limit)
         if not rows:
-            return {"processed": 0, "batch_id": batch_id}
+            result = {"processed": 0, "batch_id": batch_id}
+            self.jobs.insert_round_run_log(1, "stage1_backtest", {"batch_id": batch_id, "limit": limit, "dry_run": dry_run}, result)
+            return result
         processed = 0
         failed = 0
         ids = [int(r["candidate_id"]) for r in rows]
@@ -184,7 +186,9 @@ class RoundService:
             except Exception as e:
                 self.candidates.update_status([cid], statuses.FAILED, reason=f"stage1_backtest_error:{str(e)[:120]}")
                 failed += 1
-        return {"processed": processed, "failed": failed, "batch_id": batch_id}
+        result = {"processed": processed, "failed": failed, "batch_id": batch_id}
+        self.jobs.insert_round_run_log(1, "stage1_backtest", {"batch_id": batch_id, "limit": limit, "dry_run": dry_run}, result)
+        return result
 
     @staticmethod
     def _extract_field_key(expr: str, field_prefix: str) -> str:
@@ -311,12 +315,16 @@ class RoundService:
                 pass_ids.append(cid)
             else:
                 drop_ids.append(cid)
+        if pass_ids:
+            self.candidates.update_status_by_ids(pass_ids, statuses.ROUND_FILTERED)
+        if drop_ids:
+            self.candidates.update_status_by_ids(drop_ids, statuses.ROUND_DROPPED)
         result = {
             "round_no": round_no,
             "inspected": len(rows),
             "passed": len(pass_ids),
             "dropped": len(drop_ids),
-            "status_written": False,
+            "status_written": True,
             "thresholds": {
                 "sharpe_min": sharpe_min,
                 "fitness_min": fitness_min,
@@ -588,26 +596,26 @@ class RoundService:
             return {"promoted": 0, "from_round": round_no, "to_round": round_no + 1}
         rows = self.candidates.list_by_round_and_ids(round_no, picked)
         if not rows:
-            return {"promoted": 0, "from_round": round_no, "to_round": round_no}
-        next_round = round_no
+            return {"promoted": 0, "from_round": round_no, "to_round": round_no + 1}
+        next_round = round_no + 1
         next_rows: List[Dict[str, Any]] = []
-        profile_id, profile, profile_label = self._strategy_profile(round_no, strategy_options)
+        profile_id, profile, profile_label = self._strategy_profile(next_round, strategy_options)
         for r in rows:
             cid = int(r["candidate_id"])
             source_round = int(r["round_no"])
             settings = json.loads(r["settings_json"])
-            if round_no == 2:
+            if next_round == 2:
+                settings["decay"] = max(2, int(settings.get("decay", 6)))
+            elif next_round == 3:
                 settings["decay"] = min(20, int(settings.get("decay", 6)) + int(profile.get("decay_add", 1)))
-            elif round_no == 3:
+            elif next_round == 4:
                 settings["decay"] = min(25, int(settings.get("decay", 6)) + int(profile.get("decay_add", 2)))
                 settings["truncation"] = max(0.03, float(settings.get("truncation", 0.08)) + float(profile.get("truncation_delta", -0.01)))
                 neuts = profile.get("neutralizations") or []
                 if neuts:
                     settings["neutralization"] = str(neuts[0])
-            elif round_no == 1:
-                settings["decay"] = max(2, int(settings.get("decay", 6)))
 
-            variants = self._round_adjust_variants(r["expression"], round_no, strategy_options=strategy_options)
+            variants = self._round_adjust_variants(r["expression"], next_round, strategy_options=strategy_options)
             for variant in variants:
                 settings_variant = dict(settings)
                 if variant.get("settings_patch"):
